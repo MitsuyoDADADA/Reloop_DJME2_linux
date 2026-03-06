@@ -10,8 +10,8 @@
 #define PCM_IN_EP						6
 
 #define PCM_N_URBS						4
-#define PCM_N_PLAYBACK_CHANNELS			8
-#define PCM_N_CAPTURE_CHANNELS			8
+#define PCM_N_PLAYBACK_CHANNELS			4
+#define PCM_N_CAPTURE_CHANNELS			4
 
 #define XDB4_PCM_OUT_FRAME_SIZE			48
 #define XDB4_PCM_IN_FRAME_SIZE			64

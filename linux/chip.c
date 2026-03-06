@@ -386,36 +386,7 @@ static void xonedb4_disconnect(struct usb_interface *intf)
 }
 
 static const struct usb_device_id device_table[] = {
-	// Allen&Heath Xone:DB4
-	{
-		.match_flags = USB_DEVICE_ID_MATCH_DEVICE,
-		.idVendor = 0x0a4a,
-		.idProduct = 0xffdb
-	},
-	// Allen&Heath Xone:DB2
-	{
-		.match_flags = USB_DEVICE_ID_MATCH_DEVICE,
-		.idVendor = 0x0a4a,
-		.idProduct = 0xffd2
-	},
-	// Allen&Heath Xone:DX
-	{
-		.match_flags = USB_DEVICE_ID_MATCH_DEVICE,
-		.idVendor = 0x0a4a,
-		.idProduct = 0xffdd
-	},
-	// Allen&Heath Xone:4D
-	{
-		.match_flags = USB_DEVICE_ID_MATCH_DEVICE,
-		.idVendor = 0x0a4a,
-		.idProduct = 0xff4d
-	},
-    // Allen&Heath Wizard 4
-    {
-        .match_flags = USB_DEVICE_ID_MATCH_DEVICE,
-        .idVendor = 0x0a4a,
-        .idProduct = 0xffad
-    },
+	//Reloop Digital Jockey 2 Master Edition
     {
         .match_flags = USB_DEVICE_ID_MATCH_DEVICE,
         .idVendor = 0x200c,
