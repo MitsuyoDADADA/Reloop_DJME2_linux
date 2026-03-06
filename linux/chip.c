@@ -206,6 +206,8 @@ static int xonedb4_probe(struct usb_interface *intf, const struct usb_device_id 
 		return -EIO;
 	}
 
+	msleep(50);
+
 	if (justresetting == true) {
 		card = snd_card_ref(cardindex);
 		chip = card->private_data;
