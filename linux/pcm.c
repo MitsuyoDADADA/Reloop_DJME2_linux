@@ -789,6 +789,8 @@ static int djme2_pcm_init_bulk_out_urbs(struct pcm_urb *urb, struct djme2_chip *
 		return -ENOMEM;
 	}
 
+	midi_status = 0x00;
+
 	memset(urb->buffer + 0, 0, 480);
 	djme2_get_midi_output(urb->buffer + 480, 1);
 	memset(urb->buffer + 481, 0xff, 1);
