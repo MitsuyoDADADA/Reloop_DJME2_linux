@@ -29,6 +29,8 @@
 #define ALSA_MIN_BUFSIZE				2 * ALSA_PCM_OUT_PACKET_SIZE
 #define ALSA_MAX_BUFSIZE				2000 * ALSA_PCM_OUT_PACKET_SIZE
 
+uint8_t midi_status = 0x00;
+
 struct pcm_urb {
 	struct xonedb4_chip *chip;
 	struct urb instance;
@@ -512,6 +514,28 @@ static void xonedb4_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 	xonedb4_get_midi_output(out_urb->buffer + 992, 1);
 	xonedb4_get_midi_output(out_urb->buffer + 1504, 1);
 	xonedb4_get_midi_output(out_urb->buffer + 2016, 1);
+
+	if(out_urb->buffer[1504] == 0xfd){
+		uint8_t note = out_urb->buffer[480];
+		uint8_t velocity = out_urb->buffer[992];
+		memset(out_urb->buffer + 480, midi_status, 1);
+		memset(out_urb->buffer + 992, note, 1);
+		memset(out_urb->buffer + 1504, velocity, 1);
+	}else if(out_urb->buffer[480] >= 0x80 && out_urb->buffer[480] <= 0xEF){
+		midi_status = out_urb->buffer[480];
+	}else if(out_urb->buffer[480] >= 0xF0 && out_urb->buffer[480] <= 0xF7){
+		midi_status = 0x00;
+	}
+
+	/*
+	if(out_urb->buffer[992] != 0xfd){
+	dev_info(&out_urb->chip->dev->dev, "MIDI slots: %02x %02x %02x %02x\n",
+    	out_urb->buffer[480],
+    	out_urb->buffer[992],
+    	out_urb->buffer[1504],
+    	out_urb->buffer[2016]);
+	}
+	*/
 
 	ret = usb_submit_urb(&out_urb->instance, GFP_ATOMIC);
 

@@ -21,6 +21,7 @@ cd "$SRC_DIR"
 make
 if [ $? -ne 0 ]; then
     echo "❌ Build failed."
+    make clean
     exit 1
 fi
 
@@ -38,6 +39,7 @@ depmod -a
 echo "Loading module..."
 modprobe snd-usb-xonedb4
 
+make clean 2>/dev/null
 # Check if loaded
 if lsmod | grep -q "snd_usb_xonedb4"; then
     echo "✅ Module loaded successfully."
