@@ -33,11 +33,11 @@ static bool enable[SNDRV_CARDS] = SNDRV_DEFAULT_ENABLE_PNP;
 int cardindex;
 bool justresetting = false;
 
-#define DRIVER_NAME "snd-usb-xonedb4"
+#define DRIVER_NAME "snd-usb-djme2"
 
 static DEFINE_MUTEX(register_mutex);
 
-int xonedb4_get_firmware_ver(struct xonedb4_chip *chip)
+int djme2_get_firmware_ver(struct djme2_chip *chip)
 {
 	int ret;
 
@@ -46,7 +46,7 @@ int xonedb4_get_firmware_ver(struct xonedb4_chip *chip)
 	return ret;
 }
 
-int xonedb4_send_allgood(struct xonedb4_chip *chip)
+int djme2_send_allgood(struct djme2_chip *chip)
 {
 	int ret;
 	
@@ -55,7 +55,7 @@ int xonedb4_send_allgood(struct xonedb4_chip *chip)
 	return ret;
 }
 
-int xonedb4_send_resets(struct xonedb4_chip *chip)
+int djme2_send_resets(struct djme2_chip *chip)
 {
 	int ret;
 
@@ -65,7 +65,7 @@ int xonedb4_send_resets(struct xonedb4_chip *chip)
 	return ret;
 }
 
-int xonedb4_reset(struct xonedb4_chip *chip)
+int djme2_reset(struct djme2_chip *chip)
 {
 	dev_notice(&chip->dev->dev, "%s: Resetting device", __func__);
 
@@ -82,7 +82,7 @@ int xonedb4_reset(struct xonedb4_chip *chip)
 	return 0;
 }
 
-int xonedb4_set_samplerate(struct xonedb4_chip *chip)
+int djme2_set_samplerate(struct djme2_chip *chip)
 {
 	int ret;
 
@@ -142,7 +142,7 @@ int xonedb4_set_samplerate(struct xonedb4_chip *chip)
 	return ret;
 }
 
-int xonedb4_get_status(struct xonedb4_chip *chip)
+int djme2_get_status(struct djme2_chip *chip)
 {
 	int ret;
 	
@@ -152,7 +152,7 @@ int xonedb4_get_status(struct xonedb4_chip *chip)
 	return ret;
 }
 
-int xonedb4_get_samplerate(struct xonedb4_chip *chip)
+int djme2_get_samplerate(struct djme2_chip *chip)
 {
 	int ret;
 
@@ -179,10 +179,10 @@ int xonedb4_get_samplerate(struct xonedb4_chip *chip)
 }
 
 /* In case of the Xone DB4, this actually gets called twice as the device announced 2 interfaces */
-static int xonedb4_probe(struct usb_interface *intf, const struct usb_device_id *usb_id)
+static int djme2_probe(struct usb_interface *intf, const struct usb_device_id *usb_id)
 {
 	struct snd_card *card = NULL;
-	struct xonedb4_chip *chip = NULL;
+	struct djme2_chip *chip = NULL;
 
 	if (intf->cur_altsetting->desc.bInterfaceNumber == 1)
 	{
@@ -216,42 +216,42 @@ static int xonedb4_probe(struct usb_interface *intf, const struct usb_device_id 
 		justresetting = false;
 	
 		// get status
-		ret = xonedb4_get_status(chip);
+		ret = djme2_get_status(chip);
 		if (ret < 0) {
 			goto err_chip_destroy;
 		}
 		// get samplerate
-		ret = xonedb4_get_samplerate(chip);
+		ret = djme2_get_samplerate(chip);
 		if (ret < 0) {
 			goto err_chip_destroy;
 		}
 		// set samplerate
-		ret = xonedb4_set_samplerate(chip);
+		ret = djme2_set_samplerate(chip);
 		if (ret < 0) {
 			goto err_chip_destroy;
 		}
 		// get samplerate
-		ret = xonedb4_get_samplerate(chip);
+		ret = djme2_get_samplerate(chip);
 		if (ret < 0) {
 			goto err_chip_destroy;
 		}
 		// get status
-		ret = xonedb4_get_status(chip);
+		ret = djme2_get_status(chip);
 		if (ret < 0) {
 			goto err_chip_destroy;
 		}
 		// send allgood
-		ret = xonedb4_send_allgood(chip);
+		ret = djme2_send_allgood(chip);
 		if (ret < 0) {
 			goto err_chip_destroy;
 		}
 
-		ret = xonedb4_midi_init_bulk_urbs(chip);
+		ret = djme2_midi_init_bulk_urbs(chip);
 		if (ret < 0) {
 			dev_err(&device->dev, "%s: MIDI fail!\n", __func__);
 			goto err_chip_destroy;
 		}
-		ret = xonedb4_pcm_init_urbs(chip);
+		ret = djme2_pcm_init_urbs(chip);
 		if (ret < 0) {
 			dev_err(&device->dev, "%s: PCM fail!\n", __func__);
 			goto err_chip_destroy;
@@ -280,7 +280,7 @@ static int xonedb4_probe(struct usb_interface *intf, const struct usb_device_id 
 
 	mutex_unlock(&register_mutex);
 				
-	ret = snd_card_new(&intf->dev, index[i], id[i], THIS_MODULE, sizeof(struct xonedb4_chip), &card);
+	ret = snd_card_new(&intf->dev, index[i], id[i], THIS_MODULE, sizeof(struct djme2_chip), &card);
 	if (ret < 0) {
 		dev_err(&device->dev, "%s: Cannot create ALSA card!\n", __func__);
 		return ret;
@@ -299,7 +299,7 @@ static int xonedb4_probe(struct usb_interface *intf, const struct usb_device_id 
 	chip->alsarate = 3;
 
 	/* get firmware */
-	ret = xonedb4_get_firmware_ver(chip);
+	ret = djme2_get_firmware_ver(chip);
 	if (ret < 0) {
 		goto err;
 	}
@@ -307,42 +307,42 @@ static int xonedb4_probe(struct usb_interface *intf, const struct usb_device_id 
 	dev_info(&device->dev, "%s: Ploytec firmware version: 1.%d.%d\n", __func__, chip->firmwarever[2]/10, chip->firmwarever[2]%10);
 
 	// get status
-	ret = xonedb4_get_status(chip);
+	ret = djme2_get_status(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
 	// get samplerate
-	ret = xonedb4_get_samplerate(chip);
+	ret = djme2_get_samplerate(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
 	// set samplerate
-	ret = xonedb4_set_samplerate(chip);
+	ret = djme2_set_samplerate(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
 	// get samplerate
-	ret = xonedb4_get_samplerate(chip);
+	ret = djme2_get_samplerate(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
 	// get status
-	ret = xonedb4_get_status(chip);
+	ret = djme2_get_status(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
 	// send allgood
-	ret = xonedb4_send_allgood(chip);
+	ret = djme2_send_allgood(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
 
-	ret = xonedb4_pcm_init(chip);
+	ret = djme2_pcm_init(chip);
 	if (ret < 0) {
 		dev_err(&device->dev, "%s: PCM fail!\n", __func__);
 		goto err_chip_destroy;
 	}
-	ret = xonedb4_midi_init(chip);
+	ret = djme2_midi_init(chip);
 	if (ret < 0) {
 		goto err_chip_destroy;
 	}
@@ -362,14 +362,14 @@ err:
 	return ret;
 }
 
-static void xonedb4_disconnect(struct usb_interface *intf)
+static void djme2_disconnect(struct usb_interface *intf)
 {
 	if (intf->cur_altsetting->desc.bInterfaceNumber == 1) {
 		// nothing created, nothing to break down
 		return;
 	}
 
-	struct xonedb4_chip *chip;
+	struct djme2_chip *chip;
 	struct snd_card *card;
 
 	chip = usb_get_intfdata(intf);
@@ -379,8 +379,8 @@ static void xonedb4_disconnect(struct usb_interface *intf)
 	card = chip->card;
 
 	/* Make sure that the userspace cannot create new request */
-	xonedb4_pcm_abort(chip);
-	xonedb4_midi_abort(chip);
+	djme2_pcm_abort(chip);
+	djme2_midi_abort(chip);
 	if (justresetting == false) {
 		snd_card_disconnect(chip->card);
 		snd_card_free_when_closed(chip->card);
@@ -399,11 +399,11 @@ static const struct usb_device_id device_table[] = {
 
 MODULE_DEVICE_TABLE(usb, device_table);
 
-static struct usb_driver snd_xonedb4_driver = {
-	.name 		= "snd-usb-xonedb4",
-	.probe 		= xonedb4_probe,
-	.disconnect = xonedb4_disconnect,
+static struct usb_driver snd_djme2_driver = {
+	.name 		= "snd-usb-djme2",
+	.probe 		= djme2_probe,
+	.disconnect = djme2_disconnect,
 	.id_table   = device_table,
 };
 
-module_usb_driver(snd_xonedb4_driver);
+module_usb_driver(snd_djme2_driver);

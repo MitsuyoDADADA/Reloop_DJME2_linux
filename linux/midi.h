@@ -1,10 +1,10 @@
-#ifndef XONEDB4_MIDI_H
-#define XONEDB4_MIDI_H
+#ifndef djme2_MIDI_H
+#define djme2_MIDI_H
 
-struct xonedb4_chip;
+struct djme2_chip;
 
-int xonedb4_midi_init(struct xonedb4_chip *chip);
-int xonedb4_midi_init_bulk_urbs(struct xonedb4_chip *chip);
-void xonedb4_get_midi_output(u8 *buffer, int count);
-void xonedb4_midi_abort(struct xonedb4_chip *chip);
-#endif /* XONEDB4_MIDI_H */
+int djme2_midi_init(struct djme2_chip *chip);
+int djme2_midi_init_bulk_urbs(struct djme2_chip *chip);
+void djme2_get_midi_output(u8 *buffer, int count);
+void djme2_midi_abort(struct djme2_chip *chip);
+#endif /* djme2_MIDI_H */

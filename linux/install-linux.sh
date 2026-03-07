@@ -25,7 +25,7 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-MODULE_NAME="snd-usb-xonedb4.ko"
+MODULE_NAME="snd-usb-djme2.ko"
 KERNEL_VER=$(uname -r)
 DEST_DIR="/lib/modules/$KERNEL_VER/kernel/sound/usb/ploytec"
 
@@ -37,11 +37,11 @@ echo "Updating module dependencies..."
 depmod -a
 
 echo "Loading module..."
-modprobe snd-usb-xonedb4
+modprobe snd-usb-djme2
 
 make clean 2>/dev/null
 # Check if loaded
-if lsmod | grep -q "snd_usb_xonedb4"; then
+if lsmod | grep -q "snd_usb_djme2"; then
     echo "✅ Module loaded successfully."
     dmesg | tail -n 5
 else

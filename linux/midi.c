@@ -14,14 +14,14 @@ uint8_t uart_to_sent = 0;
 u8 *uart_send_buffer;
 
 struct midi_urb {
-	struct xonedb4_chip *chip;
+	struct djme2_chip *chip;
 	struct urb instance;
 	struct usb_anchor submitted;
 	u8 *buffer;
 };
 
 struct midi_runtime {
-	struct xonedb4_chip *chip;
+	struct djme2_chip *chip;
 	struct snd_rawmidi *instance;
 
 	struct snd_rawmidi_substream *in;
@@ -36,7 +36,7 @@ struct midi_runtime {
 	u8 *out_buffer;
 };
 
-static void xonedb4_midi_in_urb_handler(struct urb *usb_urb)
+static void djme2_midi_in_urb_handler(struct urb *usb_urb)
 {
 	struct midi_urb *in_urb = usb_urb->context;
 	struct midi_runtime *rt = in_urb->chip->midi;
@@ -65,27 +65,27 @@ in_fail:
 	dev_err(&in_urb->chip->dev->dev, "%s: MIDI FAIL\n", __func__);
 }
 
-static int xonedb4_midi_in_open(struct snd_rawmidi_substream *alsa_sub)
+static int djme2_midi_in_open(struct snd_rawmidi_substream *alsa_sub)
 {
 	return 0;
 }
 
-static int xonedb4_midi_in_close(struct snd_rawmidi_substream *alsa_sub)
+static int djme2_midi_in_close(struct snd_rawmidi_substream *alsa_sub)
 {
 	return 0;
 }
 
-static int xonedb4_midi_out_open(struct snd_rawmidi_substream *alsa_sub)
+static int djme2_midi_out_open(struct snd_rawmidi_substream *alsa_sub)
 {
 	return 0;
 }
 
-static int xonedb4_midi_out_close(struct snd_rawmidi_substream *alsa_sub)
+static int djme2_midi_out_close(struct snd_rawmidi_substream *alsa_sub)
 {
 	return 0;
 }
 
-void xonedb4_get_midi_output(u8 *buffer, int count)
+void djme2_get_midi_output(u8 *buffer, int count)
 {
 	uint8_t i;
 
@@ -101,7 +101,7 @@ void xonedb4_get_midi_output(u8 *buffer, int count)
 	}
 }
 
-static void xonedb4_midi_out_trigger(struct snd_rawmidi_substream *alsa_sub, int up)
+static void djme2_midi_out_trigger(struct snd_rawmidi_substream *alsa_sub, int up)
 {
 	struct midi_runtime *rt = alsa_sub->rmidi->private_data;
 	int ret;
@@ -128,7 +128,7 @@ static void xonedb4_midi_out_trigger(struct snd_rawmidi_substream *alsa_sub, int
 	spin_unlock_irqrestore(&rt->out_lock, flags);
 }
 
-static void xonedb4_midi_in_trigger(struct snd_rawmidi_substream *alsa_sub, int up)
+static void djme2_midi_in_trigger(struct snd_rawmidi_substream *alsa_sub, int up)
 {
 	struct midi_runtime *rt = alsa_sub->rmidi->private_data;
 	unsigned long flags;
@@ -141,7 +141,7 @@ static void xonedb4_midi_in_trigger(struct snd_rawmidi_substream *alsa_sub, int 
 	spin_unlock_irqrestore(&rt->in_lock, flags);
 }
 
-static void xonedb4_midi_kill_urbs(struct midi_runtime *rt)
+static void djme2_midi_kill_urbs(struct midi_runtime *rt)
 {
 	int i, time;
 
@@ -154,16 +154,16 @@ static void xonedb4_midi_kill_urbs(struct midi_runtime *rt)
 	}
 }
 
-void xonedb4_midi_abort(struct xonedb4_chip *chip)
+void djme2_midi_abort(struct djme2_chip *chip)
 {
 	struct midi_runtime *rt = chip->midi;
 	
 	if (rt->active) {
-		xonedb4_midi_kill_urbs(rt);
+		djme2_midi_kill_urbs(rt);
 	}
 }
 
-static int xonedb4_midi_init_bulk_in_urb(struct midi_urb *urb, struct xonedb4_chip *chip, unsigned int ep, void (*handler)(struct urb *))
+static int djme2_midi_init_bulk_in_urb(struct midi_urb *urb, struct djme2_chip *chip, unsigned int ep, void (*handler)(struct urb *))
 {
 	urb->chip = chip;
 	usb_init_urb(&urb->instance);
@@ -183,7 +183,7 @@ static int xonedb4_midi_init_bulk_in_urb(struct midi_urb *urb, struct xonedb4_ch
 	return 0;
 }
 
-int xonedb4_midi_init_bulk_urbs(struct xonedb4_chip *chip)
+int djme2_midi_init_bulk_urbs(struct djme2_chip *chip)
 {
 	uint8_t i;
 	int ret;
@@ -192,7 +192,7 @@ int xonedb4_midi_init_bulk_urbs(struct xonedb4_chip *chip)
 	rt->chip = chip;
 
 	for (i = 0; i < MIDI_N_URBS; i++) {
-		ret = xonedb4_midi_init_bulk_in_urb(&rt->midi_in_urbs[i], chip, MIDI_IN_EP, xonedb4_midi_in_urb_handler);
+		ret = djme2_midi_init_bulk_in_urb(&rt->midi_in_urbs[i], chip, MIDI_IN_EP, djme2_midi_in_urb_handler);
 		if (ret < 0) {
 			goto error;
 		}
@@ -202,7 +202,7 @@ int xonedb4_midi_init_bulk_urbs(struct xonedb4_chip *chip)
 		usb_anchor_urb(&rt->midi_in_urbs[i].instance, &rt->midi_in_urbs[i].submitted);
 		ret = usb_submit_urb(&rt->midi_in_urbs[i].instance, GFP_ATOMIC);
 		if (ret < 0) {
-			xonedb4_midi_kill_urbs(rt);
+			djme2_midi_kill_urbs(rt);
 			goto error;
 		}
 	}
@@ -217,18 +217,18 @@ int xonedb4_midi_init_bulk_urbs(struct xonedb4_chip *chip)
 }
 
 static const struct snd_rawmidi_ops out_ops = {
-	.open = xonedb4_midi_out_open,
-	.close = xonedb4_midi_out_close,
-	.trigger = xonedb4_midi_out_trigger
+	.open = djme2_midi_out_open,
+	.close = djme2_midi_out_close,
+	.trigger = djme2_midi_out_trigger
 };
 
 static const struct snd_rawmidi_ops in_ops = {
-	.open = xonedb4_midi_in_open,
-	.close = xonedb4_midi_in_close,
-	.trigger = xonedb4_midi_in_trigger
+	.open = djme2_midi_in_open,
+	.close = djme2_midi_in_close,
+	.trigger = djme2_midi_in_trigger
 };
 
-int xonedb4_midi_init(struct xonedb4_chip *chip)
+int djme2_midi_init(struct djme2_chip *chip)
 {
 	int ret;
 
@@ -274,7 +274,7 @@ int xonedb4_midi_init(struct xonedb4_chip *chip)
 	chip->midi = rt;
 	rt->active = true;
 
-	ret = xonedb4_midi_init_bulk_urbs(chip);
+	ret = djme2_midi_init_bulk_urbs(chip);
 	if (ret < 0) {
 		goto error;
 	}

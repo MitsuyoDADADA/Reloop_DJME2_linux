@@ -3,7 +3,7 @@
 # ==========================================
 
 # Module Name
-MODULE_NAME := snd-usb-xonedb4
+MODULE_NAME := snd-usb-djme2
 
 # Kernel Build Directory (defaults to current running kernel)
 KERNELDIR ?= /lib/modules/$(shell uname -r)/build

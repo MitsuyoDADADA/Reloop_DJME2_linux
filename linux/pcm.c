@@ -32,7 +32,7 @@
 uint8_t midi_status = 0x00;
 
 struct pcm_urb {
-	struct xonedb4_chip *chip;
+	struct djme2_chip *chip;
 	struct urb instance;
 	struct usb_anchor submitted;
 	uint8_t *buffer;
@@ -56,7 +56,7 @@ enum { /* pcm streaming states */
 };
 
 struct pcm_runtime {
-	struct xonedb4_chip *chip;
+	struct djme2_chip *chip;
 	struct snd_pcm *instance;
 
 	struct pcm_substream playback;
@@ -99,7 +99,7 @@ static const struct snd_pcm_hardware pcm_hw = {
 	.periods_max = 1024
 };
 
-static struct pcm_substream *xonedb4_pcm_get_substream(struct snd_pcm_substream *alsa_sub)
+static struct pcm_substream *djme2_pcm_get_substream(struct snd_pcm_substream *alsa_sub)
 {
 	struct pcm_runtime *rt = snd_pcm_substream_chip(alsa_sub);
 
@@ -113,7 +113,7 @@ static struct pcm_substream *xonedb4_pcm_get_substream(struct snd_pcm_substream 
 	return NULL;
 }
 
-static void xonedb4_pcm_stream_stop(struct pcm_runtime *rt)
+static void djme2_pcm_stream_stop(struct pcm_runtime *rt)
 {
 	if (rt->stream_state != STREAM_DISABLED) {
 		rt->stream_state = STREAM_STOPPING;
@@ -121,7 +121,7 @@ static void xonedb4_pcm_stream_stop(struct pcm_runtime *rt)
 	}
 }
 
-static void xonedb4_pcm_kill_urbs(struct pcm_runtime *rt)
+static void djme2_pcm_kill_urbs(struct pcm_runtime *rt)
 {
 	int i, time;
 
@@ -139,7 +139,7 @@ static void xonedb4_pcm_kill_urbs(struct pcm_runtime *rt)
 	}
 }
 
-static void xonedb4_pcm_poison_urbs(struct pcm_runtime *rt)
+static void djme2_pcm_poison_urbs(struct pcm_runtime *rt)
 {
 	int i, time;
 
@@ -158,7 +158,7 @@ static void xonedb4_pcm_poison_urbs(struct pcm_runtime *rt)
 }
 
 /* call with stream_mutex locked */
-static int xonedb4_pcm_stream_start(struct pcm_runtime *rt)
+static int djme2_pcm_stream_start(struct pcm_runtime *rt)
 {
 	int ret = 0;
 	
@@ -171,14 +171,14 @@ static int xonedb4_pcm_stream_start(struct pcm_runtime *rt)
 	return ret;
 }
 
-static int xonedb4_pcm_set_rate(struct pcm_runtime *rt)
+static int djme2_pcm_set_rate(struct pcm_runtime *rt)
 {
 	rt->chip->alsarate = rt->rate;
 
 	if (rt->chip->alsarate != rt->chip->devicerate) {
 		dev_notice(&rt->chip->dev->dev, "%s: Resetting device for samplerate change %d -> %d\n", __func__, rates[rt->chip->devicerate], rates[rt->chip->alsarate]);
 		mutex_unlock(&rt->stream_mutex);
-		xonedb4_reset(rt->chip);
+		djme2_reset(rt->chip);
 		mutex_lock(&rt->stream_mutex);
 	}
 
@@ -187,7 +187,7 @@ static int xonedb4_pcm_set_rate(struct pcm_runtime *rt)
 
 /* call with substream locked */
 /* returns true if a period elapsed */
-static bool xonedb4_pcm_capture(struct pcm_substream *sub, struct pcm_urb *urb)
+static bool djme2_pcm_capture(struct pcm_substream *sub, struct pcm_urb *urb)
 {
 	struct snd_pcm_runtime *alsa_rt = sub->instance->runtime;
 	unsigned int pcm_buffer_size;
@@ -243,7 +243,7 @@ static bool xonedb4_pcm_capture(struct pcm_substream *sub, struct pcm_urb *urb)
 
 /* call with substream locked */
 /* returns true if a period elapsed */
-static bool xonedb4_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb *urb)
+static bool djme2_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb *urb)
 {
 	struct snd_pcm_runtime *alsa_rt = sub->instance->runtime;
 	uint32_t pcm_buffer_size = snd_pcm_lib_buffer_bytes(sub->instance);
@@ -333,7 +333,7 @@ static bool xonedb4_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb 
 
 /* call with substream locked */
 /* returns true if a period elapsed */
-static bool xonedb4_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *urb)
+static bool djme2_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *urb)
 {
 	struct snd_pcm_runtime *alsa_rt = sub->instance->runtime;
 	uint32_t pcm_buffer_size = snd_pcm_lib_buffer_bytes(sub->instance);
@@ -433,7 +433,7 @@ static bool xonedb4_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *
 	return false;
 }
 
-static void xonedb4_pcm_in_urb_handler(struct urb *usb_urb)
+static void djme2_pcm_in_urb_handler(struct urb *usb_urb)
 {
 	struct pcm_urb *in_urb = usb_urb->context;
 	struct pcm_runtime *rt = in_urb->chip->pcm;
@@ -455,7 +455,7 @@ static void xonedb4_pcm_in_urb_handler(struct urb *usb_urb)
 	sub = &rt->capture;
 	spin_lock_irqsave(&sub->lock, flags);
 	if (sub->active) {
-		do_period_elapsed = xonedb4_pcm_capture(sub, in_urb);
+		do_period_elapsed = djme2_pcm_capture(sub, in_urb);
 	} else {
 		memset(in_urb->buffer, 0, XDB4_PCM_IN_PACKET_SIZE);
 	}
@@ -477,7 +477,7 @@ in_fail:
 	rt->panic = true;
 }
 
-static void xonedb4_pcm_bulk_out_urb_handler(struct urb *usb_urb)
+static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 {
 	struct pcm_urb *out_urb = usb_urb->context;
 	struct pcm_runtime *rt = out_urb->chip->pcm;
@@ -497,7 +497,7 @@ static void xonedb4_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 
 	spin_lock_irqsave(&sub->lock, flags);
 	if (sub->active) {
-		do_period_elapsed = xonedb4_pcm_bulk_playback(sub, out_urb);
+		do_period_elapsed = djme2_pcm_bulk_playback(sub, out_urb);
 	} else {
 		memset(out_urb->buffer + 0, 0, 480);
 		memset(out_urb->buffer + 512, 0, 480);
@@ -510,10 +510,10 @@ static void xonedb4_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 		snd_pcm_period_elapsed(sub->instance);
 	}
 
-	xonedb4_get_midi_output(out_urb->buffer + 480, 1);
-	xonedb4_get_midi_output(out_urb->buffer + 992, 1);
-	xonedb4_get_midi_output(out_urb->buffer + 1504, 1);
-	xonedb4_get_midi_output(out_urb->buffer + 2016, 1);
+	djme2_get_midi_output(out_urb->buffer + 480, 1);
+	djme2_get_midi_output(out_urb->buffer + 992, 1);
+	djme2_get_midi_output(out_urb->buffer + 1504, 1);
+	djme2_get_midi_output(out_urb->buffer + 2016, 1);
 
 	if(out_urb->buffer[1504] == 0xfd){
 		uint8_t note = out_urb->buffer[480];
@@ -549,7 +549,7 @@ out_fail:
 	rt->panic = true;
 }
 
-static void xonedb4_pcm_int_out_urb_handler(struct urb *usb_urb)
+static void djme2_pcm_int_out_urb_handler(struct urb *usb_urb)
 {
 	struct pcm_urb *out_urb = usb_urb->context;
 	struct pcm_runtime *rt = out_urb->chip->pcm;
@@ -569,7 +569,7 @@ static void xonedb4_pcm_int_out_urb_handler(struct urb *usb_urb)
 
 	spin_lock_irqsave(&sub->lock, flags);
 	if (sub->active) {
-		do_period_elapsed = xonedb4_pcm_int_playback(sub, out_urb);
+		do_period_elapsed = djme2_pcm_int_playback(sub, out_urb);
 	} else {
 		memset(out_urb->buffer + 0, 0, 432);
 		memset(out_urb->buffer + 434, 0, 480);
@@ -583,10 +583,10 @@ static void xonedb4_pcm_int_out_urb_handler(struct urb *usb_urb)
 		snd_pcm_period_elapsed(sub->instance);
 	}
 
-	xonedb4_get_midi_output(out_urb->buffer + 432, 2);
-	xonedb4_get_midi_output(out_urb->buffer + 914, 2);
-	xonedb4_get_midi_output(out_urb->buffer + 1396, 2);
-	xonedb4_get_midi_output(out_urb->buffer + 1878, 2);
+	djme2_get_midi_output(out_urb->buffer + 432, 2);
+	djme2_get_midi_output(out_urb->buffer + 914, 2);
+	djme2_get_midi_output(out_urb->buffer + 1396, 2);
+	djme2_get_midi_output(out_urb->buffer + 1878, 2);
 
 	ret = usb_submit_urb(&out_urb->instance, GFP_ATOMIC);
 	
@@ -600,7 +600,7 @@ out_fail:
 	rt->panic = true;
 }
 
-static int xonedb4_pcm_open(struct snd_pcm_substream *alsa_sub)
+static int djme2_pcm_open(struct snd_pcm_substream *alsa_sub)
 {
 	struct pcm_runtime *rt = snd_pcm_substream_chip(alsa_sub);
 	struct pcm_substream *sub = NULL;
@@ -633,10 +633,10 @@ static int xonedb4_pcm_open(struct snd_pcm_substream *alsa_sub)
 	return 0;
 }
 
-static int xonedb4_pcm_close(struct snd_pcm_substream *alsa_sub)
+static int djme2_pcm_close(struct snd_pcm_substream *alsa_sub)
 {
 	struct pcm_runtime *rt = snd_pcm_substream_chip(alsa_sub);
-	struct pcm_substream *sub = xonedb4_pcm_get_substream(alsa_sub);
+	struct pcm_substream *sub = djme2_pcm_get_substream(alsa_sub);
 	unsigned long flags;
 
 	if (rt->panic)
@@ -652,7 +652,7 @@ static int xonedb4_pcm_close(struct snd_pcm_substream *alsa_sub)
 
 		/* all substreams closed? if so, stop streaming */
 		if (!rt->playback.instance && !rt->capture.instance) {
-			xonedb4_pcm_stream_stop(rt);
+			djme2_pcm_stream_stop(rt);
 			rt->rate = ARRAY_SIZE(rates);
 		}
 	}
@@ -660,10 +660,10 @@ static int xonedb4_pcm_close(struct snd_pcm_substream *alsa_sub)
 	return 0;
 }
 
-static int xonedb4_pcm_prepare(struct snd_pcm_substream *alsa_sub)
+static int djme2_pcm_prepare(struct snd_pcm_substream *alsa_sub)
 {
 	struct pcm_runtime *rt = snd_pcm_substream_chip(alsa_sub);
-	struct pcm_substream *sub = xonedb4_pcm_get_substream(alsa_sub);
+	struct pcm_substream *sub = djme2_pcm_get_substream(alsa_sub);
 	struct snd_pcm_runtime *alsa_rt = alsa_sub->runtime;
 	int ret;
 
@@ -693,13 +693,13 @@ static int xonedb4_pcm_prepare(struct snd_pcm_substream *alsa_sub)
 
 		dev_dbg(&rt->chip->dev->dev, "%s: Samplerate set to %d\n", __func__, alsa_rt->rate);
 
-		ret = xonedb4_pcm_set_rate(rt);
+		ret = djme2_pcm_set_rate(rt);
 		if (ret) {
 			mutex_unlock(&rt->stream_mutex);
 			return ret;
 		}
 
-		ret = xonedb4_pcm_stream_start(rt);
+		ret = djme2_pcm_stream_start(rt);
 		if (ret) {
 			mutex_unlock(&rt->stream_mutex);
 			dev_err(&rt->chip->dev->dev, "Could not start pcm stream!\n");
@@ -710,9 +710,9 @@ static int xonedb4_pcm_prepare(struct snd_pcm_substream *alsa_sub)
 	return 0;
 }
 
-static int xonedb4_pcm_trigger(struct snd_pcm_substream *alsa_sub, int cmd)
+static int djme2_pcm_trigger(struct snd_pcm_substream *alsa_sub, int cmd)
 {
-	struct pcm_substream *sub = xonedb4_pcm_get_substream(alsa_sub);
+	struct pcm_substream *sub = djme2_pcm_get_substream(alsa_sub);
 	struct pcm_runtime *rt = snd_pcm_substream_chip(alsa_sub);
 
 	if (rt->panic)
@@ -740,9 +740,9 @@ static int xonedb4_pcm_trigger(struct snd_pcm_substream *alsa_sub, int cmd)
 	}
 }
 
-static snd_pcm_uframes_t xonedb4_pcm_pointer(struct snd_pcm_substream *alsa_sub)
+static snd_pcm_uframes_t djme2_pcm_pointer(struct snd_pcm_substream *alsa_sub)
 {
-	struct pcm_substream *sub = xonedb4_pcm_get_substream(alsa_sub);
+	struct pcm_substream *sub = djme2_pcm_get_substream(alsa_sub);
 	struct pcm_runtime *rt = snd_pcm_substream_chip(alsa_sub);
 	unsigned long flags;
 	snd_pcm_uframes_t dma_offset;
@@ -759,27 +759,27 @@ static snd_pcm_uframes_t xonedb4_pcm_pointer(struct snd_pcm_substream *alsa_sub)
 	return bytes_to_frames(alsa_sub->runtime, dma_offset);
 }
 
-void xonedb4_pcm_abort(struct xonedb4_chip *chip)
+void djme2_pcm_abort(struct djme2_chip *chip)
 {
 	struct pcm_runtime *rt = chip->pcm;
 
 	if (rt) {
 		rt->panic = true;
 
-		xonedb4_pcm_stream_stop(rt);
-		xonedb4_pcm_poison_urbs(rt);
+		djme2_pcm_stream_stop(rt);
+		djme2_pcm_poison_urbs(rt);
 	}
 }
 
 static const struct snd_pcm_ops pcm_ops = {
-	.open = xonedb4_pcm_open,
-	.close = xonedb4_pcm_close,
-	.prepare = xonedb4_pcm_prepare,
-	.trigger = xonedb4_pcm_trigger,
-	.pointer = xonedb4_pcm_pointer,
+	.open = djme2_pcm_open,
+	.close = djme2_pcm_close,
+	.prepare = djme2_pcm_prepare,
+	.trigger = djme2_pcm_trigger,
+	.pointer = djme2_pcm_pointer,
 };
 
-static int xonedb4_pcm_init_bulk_out_urbs(struct pcm_urb *urb, struct xonedb4_chip *chip, unsigned int ep, void (*handler)(struct urb *))
+static int djme2_pcm_init_bulk_out_urbs(struct pcm_urb *urb, struct djme2_chip *chip, unsigned int ep, void (*handler)(struct urb *))
 {
 	urb->chip = chip;
 	usb_init_urb(&urb->instance);
@@ -790,19 +790,19 @@ static int xonedb4_pcm_init_bulk_out_urbs(struct pcm_urb *urb, struct xonedb4_ch
 	}
 
 	memset(urb->buffer + 0, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 480, 1);
+	djme2_get_midi_output(urb->buffer + 480, 1);
 	memset(urb->buffer + 481, 0xff, 1);
 	memset(urb->buffer + 482, 0, 30);
 	memset(urb->buffer + 512, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 992, 1);
+	djme2_get_midi_output(urb->buffer + 992, 1);
 	memset(urb->buffer + 993, 0xff, 1);
 	memset(urb->buffer + 994, 0, 30);
 	memset(urb->buffer + 1024, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 1504, 1);
+	djme2_get_midi_output(urb->buffer + 1504, 1);
 	memset(urb->buffer + 1505, 0xff, 1);
 	memset(urb->buffer + 1506, 0, 30);
 	memset(urb->buffer + 1536, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 2016, 1);
+	djme2_get_midi_output(urb->buffer + 2016, 1);
 	memset(urb->buffer + 2017, 0xff, 1);
 	memset(urb->buffer + 2018, 0, 30);
 
@@ -817,7 +817,7 @@ static int xonedb4_pcm_init_bulk_out_urbs(struct pcm_urb *urb, struct xonedb4_ch
 	return 0;
 }
 
-static int xonedb4_pcm_init_int_out_urbs(struct pcm_urb *urb, struct xonedb4_chip *chip, unsigned int ep, void (*handler)(struct urb *))
+static int djme2_pcm_init_int_out_urbs(struct pcm_urb *urb, struct djme2_chip *chip, unsigned int ep, void (*handler)(struct urb *))
 {
 	urb->chip = chip;
 	usb_init_urb(&urb->instance);
@@ -828,13 +828,13 @@ static int xonedb4_pcm_init_int_out_urbs(struct pcm_urb *urb, struct xonedb4_chi
 	}
 
 	memset(urb->buffer + 0, 0, 432);
-	xonedb4_get_midi_output(urb->buffer + 432, 2);
+	djme2_get_midi_output(urb->buffer + 432, 2);
 	memset(urb->buffer + 434, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 914, 2);
+	djme2_get_midi_output(urb->buffer + 914, 2);
 	memset(urb->buffer + 916, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 1396, 2);
+	djme2_get_midi_output(urb->buffer + 1396, 2);
 	memset(urb->buffer + 1398, 0, 480);
-	xonedb4_get_midi_output(urb->buffer + 1878, 2);
+	djme2_get_midi_output(urb->buffer + 1878, 2);
 	memset(urb->buffer + 1880, 0, 48);
 
 	usb_fill_int_urb(&urb->instance, chip->dev, usb_sndintpipe(chip->dev, ep), (void *)urb->buffer, XDB4_PCM_INT_OUT_PACKET_SIZE, handler, urb, chip->dev->ep_out[PCM_OUT_EP]->desc.bInterval);
@@ -848,7 +848,7 @@ static int xonedb4_pcm_init_int_out_urbs(struct pcm_urb *urb, struct xonedb4_chi
 	return 0;
 }
 
-static int xonedb4_pcm_init_bulk_in_urbs(struct pcm_urb *urb, struct xonedb4_chip *chip, unsigned int ep, void (*handler)(struct urb *))
+static int djme2_pcm_init_bulk_in_urbs(struct pcm_urb *urb, struct djme2_chip *chip, unsigned int ep, void (*handler)(struct urb *))
 {
 	urb->chip = chip;
 	usb_init_urb(&urb->instance);
@@ -869,7 +869,7 @@ static int xonedb4_pcm_init_bulk_in_urbs(struct pcm_urb *urb, struct xonedb4_chi
 	return 0;
 }
 
-static int xonedb4_pcm_init_int_in_urbs(struct pcm_urb *urb, struct xonedb4_chip *chip, unsigned int ep, void (*handler)(struct urb *))
+static int djme2_pcm_init_int_in_urbs(struct pcm_urb *urb, struct djme2_chip *chip, unsigned int ep, void (*handler)(struct urb *))
 {
 	urb->chip = chip;
 	usb_init_urb(&urb->instance);
@@ -890,7 +890,7 @@ static int xonedb4_pcm_init_int_in_urbs(struct pcm_urb *urb, struct xonedb4_chip
 	return 0;
 }
 
-int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip)
+int djme2_pcm_init_urbs(struct djme2_chip *chip)
 {
 	uint8_t i;
 	int ret;
@@ -900,9 +900,9 @@ int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip)
 
 	for (i = 0; i < PCM_N_URBS; i++) {
 		if ((chip->dev->ep_in[PCM_IN_EP]->desc.bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_BULK) {
-			ret = xonedb4_pcm_init_bulk_in_urbs(&rt->pcm_in_urbs[i], chip, PCM_IN_EP, xonedb4_pcm_in_urb_handler);
+			ret = djme2_pcm_init_bulk_in_urbs(&rt->pcm_in_urbs[i], chip, PCM_IN_EP, djme2_pcm_in_urb_handler);
 		} else if ((chip->dev->ep_in[PCM_IN_EP]->desc.bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {
-			ret = xonedb4_pcm_init_int_in_urbs(&rt->pcm_in_urbs[i], chip, PCM_IN_EP, xonedb4_pcm_in_urb_handler);
+			ret = djme2_pcm_init_int_in_urbs(&rt->pcm_in_urbs[i], chip, PCM_IN_EP, djme2_pcm_in_urb_handler);
 		} else {
 			goto error;
 		}
@@ -913,9 +913,9 @@ int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip)
 
 	for (i = 0; i < PCM_N_URBS; i++) {
 		if ((chip->dev->ep_out[PCM_OUT_EP]->desc.bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_BULK) {
-			ret = xonedb4_pcm_init_bulk_out_urbs(&rt->pcm_out_urbs[i], chip, PCM_OUT_EP, xonedb4_pcm_bulk_out_urb_handler);
+			ret = djme2_pcm_init_bulk_out_urbs(&rt->pcm_out_urbs[i], chip, PCM_OUT_EP, djme2_pcm_bulk_out_urb_handler);
 		} else if ((chip->dev->ep_out[PCM_OUT_EP]->desc.bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {
-			ret = xonedb4_pcm_init_int_out_urbs(&rt->pcm_out_urbs[i], chip, PCM_OUT_EP, xonedb4_pcm_int_out_urb_handler);
+			ret = djme2_pcm_init_int_out_urbs(&rt->pcm_out_urbs[i], chip, PCM_OUT_EP, djme2_pcm_int_out_urb_handler);
 		} else {
 			goto error;
 		}
@@ -929,8 +929,8 @@ int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip)
 		usb_anchor_urb(&rt->pcm_in_urbs[i].instance, &rt->pcm_in_urbs[i].submitted);
 		ret = usb_submit_urb(&rt->pcm_in_urbs[i].instance, GFP_ATOMIC);
 		if (ret < 0) {
-			xonedb4_pcm_stream_stop(rt);
-			xonedb4_pcm_kill_urbs(rt);
+			djme2_pcm_stream_stop(rt);
+			djme2_pcm_kill_urbs(rt);
 			goto error;
 		}
 	}
@@ -939,8 +939,8 @@ int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip)
 		usb_anchor_urb(&rt->pcm_out_urbs[i].instance, &rt->pcm_out_urbs[i].submitted);
 		ret = usb_submit_urb(&rt->pcm_out_urbs[i].instance, GFP_ATOMIC);
 		if (ret < 0) {
-			xonedb4_pcm_stream_stop(rt);
-			xonedb4_pcm_kill_urbs(rt);
+			djme2_pcm_stream_stop(rt);
+			djme2_pcm_kill_urbs(rt);
 			goto error;
 		}
 	}
@@ -957,7 +957,7 @@ int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip)
 }
 
 
-int xonedb4_pcm_init(struct xonedb4_chip *chip)
+int djme2_pcm_init(struct djme2_chip *chip)
 {
 	int ret;
 
@@ -990,7 +990,7 @@ int xonedb4_pcm_init(struct xonedb4_chip *chip)
 	rt->instance = pcm;
 	chip->pcm = rt;
 
-	ret = xonedb4_pcm_init_urbs(chip);
+	ret = djme2_pcm_init_urbs(chip);
 
 	if (ret < 0) {
 		goto error;

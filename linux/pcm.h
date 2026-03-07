@@ -1,9 +1,9 @@
-#ifndef XONEDB4_PCM_H
-#define XONEDB4_PCM_H
+#ifndef djme2_PCM_H
+#define djme2_PCM_H
 
-struct xonedb4_chip;
+struct djme2_chip;
 
-int xonedb4_pcm_init(struct xonedb4_chip *chip);
-int xonedb4_pcm_init_urbs(struct xonedb4_chip *chip);
-void xonedb4_pcm_abort(struct xonedb4_chip *chip);
-#endif /* XONEDB4_PCM_H */
+int djme2_pcm_init(struct djme2_chip *chip);
+int djme2_pcm_init_urbs(struct djme2_chip *chip);
+void djme2_pcm_abort(struct djme2_chip *chip);
+#endif /* djme2_PCM_H */

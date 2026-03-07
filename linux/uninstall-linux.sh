@@ -6,7 +6,7 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 echo "Unloading module..."
-rmmod snd_usb_xonedb4 2>/dev/null
+rmmod snd_usb_djme2 2>/dev/null
 
 KERNEL_VER=$(uname -r)
 DEST_DIR="/lib/modules/$KERNEL_VER/kernel/sound/usb/ploytec"

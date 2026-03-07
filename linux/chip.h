@@ -1,12 +1,12 @@
-#ifndef XONEDB4_CHIP_H
-#define XONEDB4_CHIP_H
+#ifndef djme2_CHIP_H
+#define djme2_CHIP_H
 
 #include <linux/usb.h>
 #include <sound/core.h>
 
 struct pcm_runtime;
 
-struct xonedb4_chip {
+struct djme2_chip {
 	unsigned char firmwarever[15];
 	unsigned char sampleratebytes[3];
 	unsigned char currentsampleratebytes[3];
@@ -19,11 +19,11 @@ struct xonedb4_chip {
 	struct midi_runtime *midi;
 };
 
-int xonedb4_get_firmware_ver(struct xonedb4_chip *chip);
-int xonedb4_reset(struct xonedb4_chip *chip);
-int xonedb4_set_samplerate(struct xonedb4_chip *chip);
-int xonedb4_send_allgood(struct xonedb4_chip *chip);
-int xonedb4_send_resets(struct xonedb4_chip *chip);
-int xonedb4_get_status(struct xonedb4_chip *chip);
-int xonedb4_get_samplerate(struct xonedb4_chip *chip);
-#endif /* XONEDB4_CHIP_H */
+int djme2_get_firmware_ver(struct djme2_chip *chip);
+int djme2_reset(struct djme2_chip *chip);
+int djme2_set_samplerate(struct djme2_chip *chip);
+int djme2_send_allgood(struct djme2_chip *chip);
+int djme2_send_resets(struct djme2_chip *chip);
+int djme2_get_status(struct djme2_chip *chip);
+int djme2_get_samplerate(struct djme2_chip *chip);
+#endif /* djme2_CHIP_H */
