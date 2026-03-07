@@ -521,9 +521,9 @@ static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 		memset(out_urb->buffer + 480, midi_status, 1);
 		memset(out_urb->buffer + 992, note, 1);
 		memset(out_urb->buffer + 1504, velocity, 1);
-	}else if(out_urb->buffer[480] >= 0x80 && out_urb->buffer[480] <= 0xEF){
+	}else if(out_urb->buffer[480] >= 0x80 && out_urb->buffer[480] <= 0x9F){
 		midi_status = out_urb->buffer[480];
-	}else if(out_urb->buffer[480] >= 0xF0 && out_urb->buffer[480] <= 0xF7){
+	}else if(out_urb->buffer[480] >= 0xA0 && out_urb->buffer[480] <= 0xF7){
 		midi_status = 0x00;
 	}
 
