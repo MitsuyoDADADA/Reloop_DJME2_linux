@@ -505,6 +505,10 @@ in_fail:
 	rt->panic = true;
 }
 
+uint8_t midi_queue[64][3];
+int midi_queue_num = 0;
+bool midi_queue_run = false;
+
 static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 {
 	struct pcm_urb *out_urb = usb_urb->context;
@@ -549,26 +553,66 @@ static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 		memset(out_urb->buffer + 480, midi_status, 1);
 		memset(out_urb->buffer + 992, note, 1);
 		memset(out_urb->buffer + 1504, velocity, 1);
+		memset(out_urb->buffer + 2016, 0xfd, 1);
 	}else if(out_urb->buffer[480] >= 0x80 && out_urb->buffer[480] <= 0x9F){
 		midi_status = out_urb->buffer[480];
 	}else if(out_urb->buffer[480] >= 0xA0 && out_urb->buffer[480] <= 0xF7){
 		midi_status = 0x00;
 	}
 
-	/*
-	if(out_urb->buffer[992] != 0xfd){
+	if(out_urb->buffer[992] == 0xfd && out_urb->buffer[1504] == 0xfd && out_urb->buffer[2016] == 0xfd && midi_queue_num > 0){
+			if(midi_queue_run){
+				memset(out_urb->buffer + 480, midi_queue[midi_queue_num][0], 1);
+				memset(out_urb->buffer + 992, midi_queue[midi_queue_num][1], 1);
+				memset(out_urb->buffer + 1504, midi_queue[midi_queue_num][2], 1);
+				memset(out_urb->buffer + 2016, 0xfd, 1);
+				midi_queue_num--;
+			}else{
+				memset(out_urb->buffer + 480, 0xfd, 1);
+				memset(out_urb->buffer + 992, 0xfd, 1);
+				memset(out_urb->buffer + 1504, 0xfd, 1);
+				memset(out_urb->buffer + 2016, 0xfd, 1);
+			}
+
+			midi_queue_run = !midi_queue_run;
+	}
+
+	if(out_urb->buffer[2016] != 0xfd && out_urb->buffer[480] != 0x00 && out_urb->buffer[1504] != 0x00){
+		while(out_urb->buffer[2016] != 0xfd){
+			midi_queue_num++;
+			midi_queue[midi_queue_num][0] = midi_status;
+			midi_queue[midi_queue_num][1] = out_urb->buffer[480];
+			midi_queue[midi_queue_num][2] = out_urb->buffer[992];
+
+			midi_queue_num++;
+
+			midi_queue[midi_queue_num][0] = midi_status;
+			midi_queue[midi_queue_num][1] = out_urb->buffer[1504];
+			midi_queue[midi_queue_num][2] = out_urb->buffer[2016];
+
+			djme2_get_midi_output(out_urb->buffer + 480, 1);
+			djme2_get_midi_output(out_urb->buffer + 992, 1);
+			djme2_get_midi_output(out_urb->buffer + 1504, 1);
+			djme2_get_midi_output(out_urb->buffer + 2016, 1);
+			
+			if(midi_queue_num >= 64){
+				midi_queue_num = 1;
+			}
+		}
+	}
+/*
 	dev_info(&out_urb->chip->dev->dev, "MIDI slots: %02x %02x %02x %02x\n",
     	out_urb->buffer[480],
     	out_urb->buffer[992],
     	out_urb->buffer[1504],
     	out_urb->buffer[2016]);
-	}
-	*/
+		*/
 
 	ret = usb_submit_urb(&out_urb->instance, GFP_ATOMIC);
 
-	if (ret < 0)
+	if (ret < 0){
 		goto out_fail;
+	}
 
 	return;
 
