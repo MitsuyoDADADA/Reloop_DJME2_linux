@@ -567,11 +567,6 @@ static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 				memset(out_urb->buffer + 1504, midi_queue[midi_queue_num][2], 1);
 				memset(out_urb->buffer + 2016, 0xfd, 1);
 				midi_queue_num--;
-			}else{
-				memset(out_urb->buffer + 480, 0xfd, 1);
-				memset(out_urb->buffer + 992, 0xfd, 1);
-				memset(out_urb->buffer + 1504, 0xfd, 1);
-				memset(out_urb->buffer + 2016, 0xfd, 1);
 			}
 
 			midi_queue_run = !midi_queue_run;
