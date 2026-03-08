@@ -1,7 +1,10 @@
 #include <linux/module.h>
+#include <linux/string.h>
 
 void ploytec_convert_from_s24_3le(uint8_t *dest, uint8_t *src);
 void ploytec_convert_to_s24_3le(uint8_t *dest, uint8_t *src);
+void ploytec_convert_from_s24_3le_nch(uint8_t *dest, uint8_t *src, uint8_t channels);
+void ploytec_convert_to_s24_3le_nch(uint8_t *dest, uint8_t *src, uint8_t channels);
 
 /* Takes 24 bytes, outputs 48 bytes */
 void ploytec_convert_from_s24_3le(uint8_t *dest, uint8_t *src)
@@ -93,4 +96,20 @@ void ploytec_convert_to_s24_3le(uint8_t *dest, uint8_t *src)
 	((uint8_t *)dest)[0x15] = ((((uint8_t *)src)[0x37] & 0x08) >> 0x03) | ((((uint8_t *)src)[0x36] & 0x08) >> 0x02) | ((((uint8_t *)src)[0x35] & 0x08) >> 0x01) | ((((uint8_t *)src)[0x34] & 0x08) << 0x00) | ((((uint8_t *)src)[0x33] & 0x08) << 0x01) | ((((uint8_t *)src)[0x32] & 0x08) << 0x02) | ((((uint8_t *)src)[0x31] & 0x08) << 0x03) | ((((uint8_t *)src)[0x30] & 0x08) << 0x04);
 	((uint8_t *)dest)[0x16] = ((((uint8_t *)src)[0x2F] & 0x08) >> 0x03) | ((((uint8_t *)src)[0x2E] & 0x08) >> 0x02) | ((((uint8_t *)src)[0x2D] & 0x08) >> 0x01) | ((((uint8_t *)src)[0x2C] & 0x08) << 0x00) | ((((uint8_t *)src)[0x2B] & 0x08) << 0x01) | ((((uint8_t *)src)[0x2A] & 0x08) << 0x02) | ((((uint8_t *)src)[0x29] & 0x08) << 0x03) | ((((uint8_t *)src)[0x28] & 0x08) << 0x04);
 	((uint8_t *)dest)[0x17] = ((((uint8_t *)src)[0x27] & 0x08) >> 0x03) | ((((uint8_t *)src)[0x26] & 0x08) >> 0x02) | ((((uint8_t *)src)[0x25] & 0x08) >> 0x01) | ((((uint8_t *)src)[0x24] & 0x08) << 0x00) | ((((uint8_t *)src)[0x23] & 0x08) << 0x01) | ((((uint8_t *)src)[0x22] & 0x08) << 0x02) | ((((uint8_t *)src)[0x21] & 0x08) << 0x03) | ((((uint8_t *)src)[0x20] & 0x08) << 0x04);
+}
+
+void ploytec_convert_from_s24_3le_nch(uint8_t *dest, uint8_t *src, uint8_t channels)
+{
+	uint8_t tmp[24] = {0};
+
+	memcpy(tmp, src, channels * 3);
+	ploytec_convert_from_s24_3le(dest, tmp);
+}
+
+void ploytec_convert_to_s24_3le_nch(uint8_t *dest, uint8_t *src, uint8_t channels)
+{
+	uint8_t tmp[24];
+
+	ploytec_convert_to_s24_3le(tmp, src);
+	memcpy(dest, tmp, channels * 3);
 }

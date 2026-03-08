@@ -9,8 +9,8 @@
 #define PCM_OUT_EP						5
 #define PCM_IN_EP						6
 
-#define PCM_N_URBS						4
-#define PCM_N_PLAYBACK_CHANNELS			6
+#define PCM_N_URBS						3
+#define PCM_N_PLAYBACK_CHANNELS			4
 #define PCM_N_CAPTURE_CHANNELS			6
 
 #define XDB4_PCM_OUT_FRAME_SIZE			48
@@ -23,11 +23,14 @@
 #define XDB4_PCM_IN_PACKET_SIZE			XDB4_PCM_IN_FRAMES_PER_PACKET * XDB4_PCM_IN_FRAME_SIZE // 32 frames
 
 #define ALSA_BYTES_PER_SAMPLE			3 // S24_3LE
-#define ALSA_BYTES_PER_FRAME			PCM_N_PLAYBACK_CHANNELS * ALSA_BYTES_PER_SAMPLE
-#define ALSA_PCM_OUT_PACKET_SIZE		PCM_N_PLAYBACK_CHANNELS * ALSA_BYTES_PER_SAMPLE * XDB4_PCM_OUT_FRAMES_PER_PACKET
-#define ALSA_PCM_IN_PACKET_SIZE			PCM_N_CAPTURE_CHANNELS * ALSA_BYTES_PER_SAMPLE * XDB4_PCM_IN_FRAMES_PER_PACKET
-#define ALSA_MIN_BUFSIZE				2 * ALSA_PCM_OUT_PACKET_SIZE
-#define ALSA_MAX_BUFSIZE				2000 * ALSA_PCM_OUT_PACKET_SIZE
+#define ALSA_PLAYBACK_BYTES_PER_FRAME		(PCM_N_PLAYBACK_CHANNELS * ALSA_BYTES_PER_SAMPLE)
+#define ALSA_CAPTURE_BYTES_PER_FRAME		(PCM_N_CAPTURE_CHANNELS * ALSA_BYTES_PER_SAMPLE)
+#define ALSA_PCM_OUT_PACKET_SIZE		(PCM_N_PLAYBACK_CHANNELS * ALSA_BYTES_PER_SAMPLE * XDB4_PCM_OUT_FRAMES_PER_PACKET)
+#define ALSA_PCM_IN_PACKET_SIZE			(PCM_N_CAPTURE_CHANNELS * ALSA_BYTES_PER_SAMPLE * XDB4_PCM_IN_FRAMES_PER_PACKET)
+#define ALSA_PLAYBACK_MIN_BUFSIZE		(2 * ALSA_PCM_OUT_PACKET_SIZE)
+#define ALSA_PLAYBACK_MAX_BUFSIZE		(2000 * ALSA_PCM_OUT_PACKET_SIZE)
+#define ALSA_CAPTURE_MIN_BUFSIZE		(2 * ALSA_PCM_IN_PACKET_SIZE)
+#define ALSA_CAPTURE_MAX_BUFSIZE		(2000 * ALSA_PCM_IN_PACKET_SIZE)
 
 uint8_t midi_status = 0x00;
 
@@ -74,7 +77,7 @@ struct pcm_runtime {
 static const int rates[] = { 44100, 48000, 88200, 96000 };
 static const int rates_alsaid[] = {	SNDRV_PCM_RATE_44100, SNDRV_PCM_RATE_48000,	SNDRV_PCM_RATE_88200, SNDRV_PCM_RATE_96000 };
 
-static const struct snd_pcm_hardware pcm_hw = {
+static const struct snd_pcm_hardware pcm_playback_hw = {
 	.info = SNDRV_PCM_INFO_MMAP |
 		SNDRV_PCM_INFO_INTERLEAVED |
 		SNDRV_PCM_INFO_BLOCK_TRANSFER |
@@ -92,9 +95,34 @@ static const struct snd_pcm_hardware pcm_hw = {
 	.rate_max = 96000,
 	.channels_min = PCM_N_PLAYBACK_CHANNELS,
 	.channels_max = PCM_N_PLAYBACK_CHANNELS,
-	.buffer_bytes_max = ALSA_MAX_BUFSIZE,
-	.period_bytes_min = ALSA_MIN_BUFSIZE,
-	.period_bytes_max = ALSA_MAX_BUFSIZE,
+	.buffer_bytes_max = ALSA_PLAYBACK_MAX_BUFSIZE,
+	.period_bytes_min = ALSA_PLAYBACK_MIN_BUFSIZE,
+	.period_bytes_max = ALSA_PLAYBACK_MAX_BUFSIZE,
+	.periods_min = 2,
+	.periods_max = 1024
+};
+
+static const struct snd_pcm_hardware pcm_capture_hw = {
+	.info = SNDRV_PCM_INFO_MMAP |
+		SNDRV_PCM_INFO_INTERLEAVED |
+		SNDRV_PCM_INFO_BLOCK_TRANSFER |
+		SNDRV_PCM_INFO_PAUSE |
+		SNDRV_PCM_INFO_MMAP_VALID,
+
+	.formats = SNDRV_PCM_FMTBIT_S24_3LE,
+
+	.rates = SNDRV_PCM_RATE_44100 |
+		SNDRV_PCM_RATE_48000 |
+		SNDRV_PCM_RATE_88200 |
+		SNDRV_PCM_RATE_96000,
+
+	.rate_min = 44100,
+	.rate_max = 96000,
+	.channels_min = PCM_N_CAPTURE_CHANNELS,
+	.channels_max = PCM_N_CAPTURE_CHANNELS,
+	.buffer_bytes_max = ALSA_CAPTURE_MAX_BUFSIZE,
+	.period_bytes_min = ALSA_CAPTURE_MIN_BUFSIZE,
+	.period_bytes_max = ALSA_CAPTURE_MAX_BUFSIZE,
 	.periods_min = 2,
 	.periods_max = 1024
 };
@@ -202,7 +230,7 @@ static bool djme2_pcm_capture(struct pcm_substream *sub, struct pcm_urb *urb)
 		uint8_t *dest = alsa_rt->dma_area + sub->dma_off;
 
 		for (curframe = 0; curframe < XDB4_PCM_IN_FRAMES_PER_PACKET; curframe++) {
-			ploytec_convert_to_s24_3le(dest + (curframe * ALSA_BYTES_PER_FRAME), src + (curframe * XDB4_PCM_IN_FRAME_SIZE));
+			ploytec_convert_to_s24_3le_nch(dest + (curframe * ALSA_CAPTURE_BYTES_PER_FRAME), src + (curframe * XDB4_PCM_IN_FRAME_SIZE), PCM_N_CAPTURE_CHANNELS);
 		}
 	} else {
 		/* wrap around at end of ring buffer */
@@ -211,18 +239,18 @@ static bool djme2_pcm_capture(struct pcm_substream *sub, struct pcm_urb *urb)
 		uint8_t curframexone = 0;
 		uint8_t curframealsa1 = 0;
 		uint8_t curframealsa2 = 0;
-		uint8_t numframesalsa1 = (pcm_buffer_size - sub->dma_off) / ((uint32_t) ALSA_BYTES_PER_FRAME);
-		uint8_t numframesalsa2 = XDB4_PCM_OUT_FRAMES_PER_PACKET - numframesalsa1;
+		uint8_t numframesalsa1 = (pcm_buffer_size - sub->dma_off) / ((uint32_t) ALSA_CAPTURE_BYTES_PER_FRAME);
+		uint8_t numframesalsa2 = XDB4_PCM_IN_FRAMES_PER_PACKET - numframesalsa1;
 		uint8_t *src = urb->buffer;
 		uint8_t *dest1 = alsa_rt->dma_area + sub->dma_off;
 		uint8_t *dest2 = alsa_rt->dma_area;
 
 		for (curframexone = 0; curframexone < XDB4_PCM_IN_FRAMES_PER_PACKET; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_to_s24_3le(dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME), src + (curframexone * XDB4_PCM_IN_FRAME_SIZE));
+				ploytec_convert_to_s24_3le_nch(dest1 + (curframealsa1 * ALSA_CAPTURE_BYTES_PER_FRAME), src + (curframexone * XDB4_PCM_IN_FRAME_SIZE), PCM_N_CAPTURE_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_to_s24_3le(dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME), src + (curframexone * XDB4_PCM_IN_FRAME_SIZE));
+				ploytec_convert_to_s24_3le_nch(dest2 + (curframealsa2 * ALSA_CAPTURE_BYTES_PER_FRAME), src + (curframexone * XDB4_PCM_IN_FRAME_SIZE), PCM_N_CAPTURE_CHANNELS);
 				curframealsa2++;
 			}
 		}
@@ -233,8 +261,8 @@ static bool djme2_pcm_capture(struct pcm_substream *sub, struct pcm_urb *urb)
 	}
 
 	sub->period_off += ALSA_PCM_IN_PACKET_SIZE;
-	if (sub->period_off >= alsa_rt->period_size) {
-		sub->period_off %= alsa_rt->period_size;
+	if (sub->period_off >= snd_pcm_lib_period_bytes(sub->instance)) {
+		sub->period_off %= snd_pcm_lib_period_bytes(sub->instance);
 		return true;
 	}
 
@@ -256,16 +284,16 @@ static bool djme2_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb *u
 		uint8_t *dest = alsa_rt->dma_area + sub->dma_off;
 
 		for (curframe = 0; curframe < 10; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE), dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE), dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 10; curframe < 20; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 32, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 32, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 20; curframe < 30; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 64, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 64, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 30; curframe < 40; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 96, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 96, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 	} else {
 		/* wrap around at end of ring buffer */
@@ -274,7 +302,7 @@ static bool djme2_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb *u
 		uint8_t curframexone = 0;
 		uint8_t curframealsa1 = 0;
 		uint8_t curframealsa2 = 0;
-		uint8_t numframesalsa1 = (pcm_buffer_size - sub->dma_off) / ((uint32_t) ALSA_BYTES_PER_FRAME);
+		uint8_t numframesalsa1 = (pcm_buffer_size - sub->dma_off) / ((uint32_t) ALSA_PLAYBACK_BYTES_PER_FRAME);
 		uint8_t numframesalsa2 = XDB4_PCM_OUT_FRAMES_PER_PACKET - numframesalsa1;
 		uint8_t *src = urb->buffer;
 		uint8_t *dest1 = alsa_rt->dma_area + sub->dma_off;
@@ -282,37 +310,37 @@ static bool djme2_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb *u
 
 		for (curframexone = 0; curframexone < 10; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE), dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE), dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE), dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE), dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 10; curframexone < 20; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 32, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 32, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 32, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 32, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 20; curframexone < 30; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 64, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 64, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 64, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 64, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 30; curframexone < 40; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 96, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 96, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 96, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 96, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
@@ -323,8 +351,8 @@ static bool djme2_pcm_bulk_playback(struct pcm_substream *sub, struct pcm_urb *u
 	}
 
 	sub->period_off += ALSA_PCM_OUT_PACKET_SIZE;
-	if (sub->period_off >= alsa_rt->period_size) {
-		sub->period_off %= alsa_rt->period_size;
+	if (sub->period_off >= snd_pcm_lib_period_bytes(sub->instance)) {
+		sub->period_off %= snd_pcm_lib_period_bytes(sub->instance);
 		return true;
 	}
 
@@ -346,19 +374,19 @@ static bool djme2_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *ur
 		uint8_t *dest = alsa_rt->dma_area + sub->dma_off;
 
 		for (curframe = 0; curframe < 9; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 0, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 0, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 9; curframe < 19; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 2, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 2, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 19; curframe < 29; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 4, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 4, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 29; curframe < 39; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 6, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 6, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 		for (curframe = 39; curframe < 40; curframe++) {
-			ploytec_convert_from_s24_3le(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 8, dest + (curframe * ALSA_BYTES_PER_FRAME));
+			ploytec_convert_from_s24_3le_nch(src + (curframe * XDB4_PCM_OUT_FRAME_SIZE) + 8, dest + (curframe * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 		}
 	} else {
 		/* wrap around at end of ring buffer */
@@ -367,7 +395,7 @@ static bool djme2_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *ur
 		uint8_t curframexone = 0;
 		uint8_t curframealsa1 = 0;
 		uint8_t curframealsa2 = 0;
-		uint8_t numframesalsa1 = (pcm_buffer_size - sub->dma_off) / ((uint32_t) ALSA_BYTES_PER_FRAME);
+		uint8_t numframesalsa1 = (pcm_buffer_size - sub->dma_off) / ((uint32_t) ALSA_PLAYBACK_BYTES_PER_FRAME);
 		uint8_t numframesalsa2 = XDB4_PCM_OUT_FRAMES_PER_PACKET - numframesalsa1;
 		uint8_t *src = urb->buffer;
 		uint8_t *dest1 = alsa_rt->dma_area + sub->dma_off;
@@ -375,46 +403,46 @@ static bool djme2_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *ur
 
 		for (curframexone = 0; curframexone < 9; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 0, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 0, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 0, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 0, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 9; curframexone < 19; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 2, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 2, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 2, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 2, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 19; curframexone < 29; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 4, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 4, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 4, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 4, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 29; curframexone < 39; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 6, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 6, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 6, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 6, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
 		for (curframexone = 39; curframexone < 40; curframexone++) {
 			if (curframealsa1 < numframesalsa1) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 8, dest1 + (curframealsa1 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 8, dest1 + (curframealsa1 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa1++;
 			} else if (curframealsa2 < numframesalsa2) {
-				ploytec_convert_from_s24_3le(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 8, dest2 + (curframealsa2 * ALSA_BYTES_PER_FRAME));
+				ploytec_convert_from_s24_3le_nch(src + (curframexone * XDB4_PCM_OUT_FRAME_SIZE) + 8, dest2 + (curframealsa2 * ALSA_PLAYBACK_BYTES_PER_FRAME), PCM_N_PLAYBACK_CHANNELS);
 				curframealsa2++;
 			}
 		}
@@ -425,8 +453,8 @@ static bool djme2_pcm_int_playback(struct pcm_substream *sub, struct pcm_urb *ur
 	}
 
 	sub->period_off += ALSA_PCM_OUT_PACKET_SIZE;
-	if (sub->period_off >= alsa_rt->period_size) {
-		sub->period_off %= alsa_rt->period_size;
+	if (sub->period_off >= snd_pcm_lib_period_bytes(sub->instance)) {
+		sub->period_off %= snd_pcm_lib_period_bytes(sub->instance);
 		return true;
 	}
 
@@ -610,16 +638,24 @@ static int djme2_pcm_open(struct snd_pcm_substream *alsa_sub)
 		return -EPIPE;
 
 	mutex_lock(&rt->stream_mutex);
-	alsa_rt->hw = pcm_hw;
 
 	if (alsa_sub->stream == SNDRV_PCM_STREAM_PLAYBACK) {
+		alsa_rt->hw = pcm_playback_hw;
 		sub = &rt->playback;
 	} else if (alsa_sub->stream == SNDRV_PCM_STREAM_CAPTURE) {
+		alsa_rt->hw = pcm_capture_hw;
 		sub = &rt->capture;
 	}
 
-	rt->rate = ARRAY_SIZE(rates);
-	alsa_rt->hw.rates = rates_alsaid[rt->rate];
+	{
+		uint8_t current_rate = rt->rate;
+		rt->rate = ARRAY_SIZE(rates);
+		if (current_rate < ARRAY_SIZE(rates)) {
+			alsa_rt->hw.rates    = rates_alsaid[current_rate];
+			alsa_rt->hw.rate_min = rates[current_rate];
+			alsa_rt->hw.rate_max = rates[current_rate];
+		}
+	}
 
 	if (!sub) {
 		mutex_unlock(&rt->stream_mutex);
@@ -675,6 +711,7 @@ static int djme2_pcm_prepare(struct snd_pcm_substream *alsa_sub)
 	mutex_lock(&rt->stream_mutex);
 
 	if (alsa_rt->format != SNDRV_PCM_FORMAT_S24_3LE) {
+		mutex_unlock(&rt->stream_mutex);
 		return -EINVAL;
 	}
 
