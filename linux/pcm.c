@@ -507,7 +507,7 @@ in_fail:
 
 uint8_t midi_queue[128][3];
 int midi_queue_num = 0;
-bool midi_queue_run = false;
+bool midi_queue_send = false;
 
 static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 {
@@ -547,33 +547,32 @@ static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 	djme2_get_midi_output(out_urb->buffer + 1504, 1);
 	djme2_get_midi_output(out_urb->buffer + 2016, 1);
 
-	if(out_urb->buffer[1504] == 0xfd){
+	if (out_urb->buffer[1504] == 0xfd) {
 		uint8_t note = out_urb->buffer[480];
 		uint8_t velocity = out_urb->buffer[992];
 		memset(out_urb->buffer + 480, midi_status, 1);
 		memset(out_urb->buffer + 992, note, 1);
 		memset(out_urb->buffer + 1504, velocity, 1);
 		memset(out_urb->buffer + 2016, 0xfd, 1);
-	}else if(out_urb->buffer[480] >= 0x80 && out_urb->buffer[480] <= 0x9F){
+	} else if (out_urb->buffer[480] >= 0x80 && out_urb->buffer[480] <= 0x9F) {
 		midi_status = out_urb->buffer[480];
-	}else if(out_urb->buffer[480] >= 0xA0 && out_urb->buffer[480] <= 0xF7){
+	} else if (out_urb->buffer[480] >= 0xA0 && out_urb->buffer[480] <= 0xF7) {
 		midi_status = 0x00;
 	}
 
-	if(out_urb->buffer[992] == 0xfd && out_urb->buffer[1504] == 0xfd && out_urb->buffer[2016] == 0xfd && midi_queue_num > 0){
-			if(midi_queue_run){
+	if (out_urb->buffer[992] == 0xfd && out_urb->buffer[1504] == 0xfd && out_urb->buffer[2016] == 0xfd && midi_queue_num > 0) {
+			if (midi_queue_send) {
 				memset(out_urb->buffer + 480, midi_queue[midi_queue_num][0], 1);
 				memset(out_urb->buffer + 992, midi_queue[midi_queue_num][1], 1);
 				memset(out_urb->buffer + 1504, midi_queue[midi_queue_num][2], 1);
 				memset(out_urb->buffer + 2016, 0xfd, 1);
 				midi_queue_num--;
 			}
-
-			midi_queue_run = !midi_queue_run;
+			midi_queue_send = !midi_queue_send;
 	}
 
-	if(out_urb->buffer[2016] != 0xfd && out_urb->buffer[480] != 0x00 && out_urb->buffer[1504] != 0x00){
-		while(out_urb->buffer[2016] != 0xfd){
+	if (out_urb->buffer[2016] != 0xfd && out_urb->buffer[480] != 0x00 && out_urb->buffer[1504] != 0x00) {
+		while (out_urb->buffer[2016] != 0xfd) {
 			midi_queue_num++;
 			midi_queue[midi_queue_num][0] = midi_status;
 			midi_queue[midi_queue_num][1] = out_urb->buffer[480];
@@ -590,7 +589,7 @@ static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 			djme2_get_midi_output(out_urb->buffer + 1504, 1);
 			djme2_get_midi_output(out_urb->buffer + 2016, 1);
 			
-			if(midi_queue_num >= 128){
+			if (midi_queue_num >= 128) {
 				midi_queue_num = 1;
 				break;
 			}
