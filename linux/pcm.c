@@ -505,7 +505,7 @@ in_fail:
 	rt->panic = true;
 }
 
-uint8_t midi_queue[64][3];
+uint8_t midi_queue[128][3];
 int midi_queue_num = 0;
 bool midi_queue_run = false;
 
@@ -590,8 +590,9 @@ static void djme2_pcm_bulk_out_urb_handler(struct urb *usb_urb)
 			djme2_get_midi_output(out_urb->buffer + 1504, 1);
 			djme2_get_midi_output(out_urb->buffer + 2016, 1);
 			
-			if(midi_queue_num >= 64){
+			if(midi_queue_num >= 128){
 				midi_queue_num = 1;
+				break;
 			}
 		}
 	}
