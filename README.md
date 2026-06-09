@@ -2,6 +2,9 @@
 
 Works with Mixxx using Interface Edition mapping
 
+Known issues:
+- Lights can sometimes get stuck
+
 **Based on [mischa85/Ozzy](https://github.com/mischa85/Ozzy)**
 
 ## Installation
