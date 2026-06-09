@@ -1,5 +1,7 @@
 # USB Audio & MIDI Linux Driver for Reloop Digital Jockey 2 Master Edition
 
+Works with Mixxx using Interface Edition mapping
+
 **Based on [mischa85/Ozzy](https://github.com/mischa85/Ozzy)**
 
 ## Installation
